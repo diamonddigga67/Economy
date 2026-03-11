@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mini Market Tycoon</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #e5e7eb;
+      margin: 0;
+      padding: 20px;
+    }
+    h1, h2 {
+      margin: 0 0 10px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      background: #020617;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .stats, .assets, .log, .controls {
+      margin-bottom: 20px;
+    }
+    .stats span {
+      margin-right: 20px;
+      font-weight: 600;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    th, td {
+      padding: 8px;
+      text-align: left;
+      border-bottom: 1px solid #1f2937;
+    }
+    th {
+      background: #111827;
+    }
+    tr:nth-child(even) {
+      background: #020617;
+    }
+    tr:nth-child(odd) {
+      background: #020617;
+    }
+    input[type="number"] {
+      width: 70px;
+      padding: 4px;
+      border-radius: 4px;
+      border: 1px solid #4b5563;
+      background: #020617;
+      color: #e5e7eb;
+    }
+    button {
+      padding: 6px 12px;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      background: #22c55e;
+      color: #022c22;
+      margin-right: 8px;
+    }
+    button.secondary {
+      background: #3b82f6;
+      color: #e5e7eb;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .log-box {
+      background: #020617;
+      border-radius: 6px;
+      border: 1px solid #1f2937;
+      padding: 10px;
+      max-height: 200px;
+      overflow-y: auto;
+      font-size: 0.9rem;
+    }
+    .event {
+      color: #facc15;
+      font-weight: 600;
+    }
+    .good {
+      color: #22c55e;
+    }
+    .bad {
+      color: #f97316;
+    }
+    .footer {
+      font-size: 0.8rem;
+      color: #9ca3af;
+      text-align: center;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Mini Market Tycoon</h1>
+    <p>Buy and sell assets, survive random economic events, and try to end with the highest net worth.</p>
+
+    <div class="stats">
+      <span>💵 Cash: <span id="cash"></span></span>
+      <span>📊 Net Worth: <span id="netWorth"></span></span>
+      <span>📆 Round: <span id="round"></span> / <span id="maxRounds"></span></span>
+    </div>
+
+    <div class="assets">
+      <h2>Assets</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Asset</th>
+            <th>Price</th>
+            <th>Owned</th>
+            <th>Buy</th>
+            <th>Sell</th>
+          </tr>
+        </thead>
+        <tbody id="assetTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="controls">
+      <button id="nextRoundBtn" class="secondary">Next Round (Apply Market Event)</button>
+      <button id="restartBtn">Restart Game</button>
+    </div>
+
+    <div class="log">
+      <h2>Market Log</h2>
+      <div class="log-box" id="logBox"></div>
+    </div>
+
+    <div class="footer">
+      Simple browser economy game. Tweak values in the code to change difficulty or add assets/events.
+    </div>
+  </div>
+
+  <script>
+    // --- Game State ---
+    const state = {
+      cash: 1000,
+      round: 1,
+      maxRounds: 15,
+      assets: [
+        { id: 'tech', name: 'Tech', price: 100, owned: 0 },
+        { id: 'realestate', name: 'Real Estate', price: 120, owned: 0 },
+        { id: 'energy', name: 'Energy', price: 80, owned: 0 }
+      ],
+      events: [
+        {
+          name: 'Recession',
+          description: 'All assets drop 20%.',
+          apply: (assets) => {
+            assets.forEach(a => a.price = Math.max(5, Math.round(a.price * 0.8)));
+          },
+          type: 'bad'
+        },
+        {
+          name: 'Tech Boom',
+          description: 'Tech +40%.',
+          apply: (assets) => {
+            const tech = assets.find(a => a.id === 'tech');
+            tech.price = Math.round(tech.price * 1.4);
+          },
+          type: 'good'
+        },
+        {
+          name: 'Housing Surge',
+          description: 'Real Estate +30%.',
+          apply: (assets) => {
+            const re = assets.find(a => a.id === 'realestate');
+            re.price = Math.round(re.price * 1.3);
+          },
+          type: 'good'
+        },
+        {
+          name: 'Oil Crisis',
+          description: 'Energy –25%.',
+          apply: (assets) => {
+            const en = assets.find(a => a.id === 'energy');
+            en.price = Math.max(5, Math.round(en.price * 0.75));
+          },
+          type: 'bad'
+        },
+        {
+          name: 'Investor Frenzy',
+          description: 'All assets +15%.',
+          apply: (assets) => {
+            assets.forEach(a => a.price = Math.round(a.price * 1.15));
+          },
+          type: 'good'
+        },
+        {
+          name: 'Random Scandal',
+          description: 'Random asset –30%.',
+          apply: (assets) => {
+            const idx = Math.floor(Math.random() * assets.length);
+            assets[idx].price = Math.max(5, Math.round(assets[idx].price * 0.7));
+          },
+          type: 'bad'
+        }
+      ]
+    };
+
+    // --- DOM Elements ---
+    const cashEl = document.getElementById('cash');
+    const netWorthEl = document.getElementById('netWorth');
+    const roundEl = document.getElementById('round');
+    const maxRoundsEl = document.getElementById('maxRounds');
+    const assetTableBody = document.getElementById('assetTableBody');
+    const logBox = document.getElementById('logBox');
+    const nextRoundBtn = document.getElementById('nextRoundBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    // --- Helpers ---
+    function formatMoney(value) {
+      return '$' + value.toFixed(2);
+    }
+
+    function calculateNetWorth() {
+      let assetsValue = state.assets.reduce((sum, a) => sum + a.price * a.owned, 0);
+      return state.cash + assetsValue;
+    }
+
+    function log(message, cssClass = '') {
+      const p = document.createElement('p');
+      if (cssClass) p.classList.add(cssClass);
+      p.textContent = message;
+      logBox.prepend(p);
+    }
+
+    // --- Rendering ---
+    function renderStats() {
+      cashEl.textContent = formatMoney(state.cash);
+      netWorthEl.textContent = formatMoney(calculateNetWorth());
+      roundEl.textContent = state.round;
+      maxRoundsEl.textContent = state.maxRounds;
+    }
+
+    function renderAssets() {
+      assetTableBody.innerHTML = '';
+      state.assets.forEach(asset => {
+        const tr = document.createElement('tr');
+
+        const nameTd = document.createElement('td');
+        nameTd.textContent = asset.name;
+
+        const priceTd = document.createElement('td');
+        priceTd.textContent = formatMoney(asset.price);
+
+        const ownedTd = document.createElement('td');
+        ownedTd.textContent = asset.owned;
+
+        const buyTd = document.createElement('td');
+        const buyInput = document.createElement('input');
+        buyInput.type = 'number';
+        buyInput.min = '0';
+        buyInput.value = '0';
+        const buyBtn = document.createElement('button');
+        buyBtn.textContent = 'Buy';
+        buyBtn.onclick = () => {
+          const qty = parseInt(buyInput.value, 10) || 0;
+          if (qty <= 0) return;
+          const cost = qty * asset.price;
+          if (cost > state.cash) {
+            log(`Not enough cash to buy ${qty} ${asset.name}.`, 'bad');
+            return;
+          }
+          state.cash -= cost;
+          asset.owned += qty;
+          log(`Bought ${qty} ${asset.name} for ${formatMoney(cost)}.`);
+          render();
+        };
+        buyTd.appendChild(buyInput);
+        buyTd.appendChild(buyBtn);
+
+        const sellTd = document.createElement('td');
+        const sellInput = document.createElement('input');
+        sellInput.type = 'number';
+        sellInput.min = '0';
+        sellInput.value = '0';
+        const sellBtn = document.createElement('button');
+        sellBtn.textContent = 'Sell';
+        sellBtn.onclick = () => {
+          const qty = parseInt(sellInput.value, 10) || 0;
+          if (qty <= 0) return;
+          if (qty > asset.owned) {
+            log(`You don't own that many ${asset.name}.`, 'bad');
+            return;
+          }
+          const revenue = qty * asset.price;
+          asset.owned -= qty;
+          state.cash += revenue;
+          log(`Sold ${qty} ${asset.name} for ${formatMoney(revenue)}.`);
+          render();
+        };
+        sellTd.appendChild(sellInput);
+        sellTd.appendChild(sellBtn);
+
+        tr.appendChild(nameTd);
+        tr.appendChild(priceTd);
+        tr.appendChild(ownedTd);
+        tr.appendChild(buyTd);
+        tr.appendChild(sellTd);
+
+        assetTableBody.appendChild(tr);
+      });
+    }
+
+    function render() {
+      renderStats();
+      renderAssets();
+      if (state.round > state.maxRounds) {
+        nextRoundBtn.disabled = true;
+        const finalWorth = calculateNetWorth();
+        log(`Game over! Final net worth: ${formatMoney(finalWorth)}.`, 'event');
+      }
+    }
+
+    // --- Game Logic ---
+    function applyRandomEvent() {
+      const event = state.events[Math.floor(Math.random() * state.events.length)];
+      event.apply(state.assets);
+      const cls = event.type === 'good' ? 'good' : 'bad';
+      log(`Event: ${event.name} – ${event.description}`, `event ${cls}`);
+    }
+
+    nextRoundBtn.addEventListener('click', () => {
+      if (state.round > state.maxRounds) return;
+      applyRandomEvent();
+      state.round += 1;
+      render();
+    });
+
+    restartBtn.addEventListener('click', () => {
+      state.cash = 1000;
+      state.round = 1;
+      state.assets = [
+        { id: 'tech', name: 'Tech', price: 100, owned: 0 },
+        { id: 'realestate', name: 'Real Estate', price: 120, owned: 0 },
+        { id: 'energy', name: 'Energy', price: 80, owned: 0 }
+      ];
+      logBox.innerHTML = '';
+      nextRoundBtn.disabled = false;
+      log('New game started.');
+      render();
+    });
+
+    // --- Init ---
+    log('Welcome to Mini Market Tycoon! Buy low, sell high, and survive the chaos.');
+    render();
+  </script>
+</body>
+</html>
